@@ -1,0 +1,35 @@
+name: Intégration continue
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          cache: pip
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+      - name: Entraîner un modèle rapide
+        run: PYTHONPATH=src python -m prix_airbnb.entrainement --rapide
+      - name: Lancer les tests
+        run: pytest -q
+
+  image-docker:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire l'image
+        run: docker build -t prix-airbnb .
+      - name: Vérifier que l'API répond dans le conteneur
+        run: |
+          docker run -d -p 8000:8000 --name api prix-airbnb
+          for i in $(seq 1 20); do curl -sf http://localhost:8000/sante && break; sleep 2; done
+          curl -sf -X POST http://localhost:8000/predire -H "Content-Type: application/json" \
+            -d '{"latitude":48.8606,"longitude":2.3376,"accommodates":4,"bedrooms":2,"neighbourhood_cleansed":"Louvre"}'
